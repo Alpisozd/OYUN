@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>HeadBall Arcade (Mobile + PC)</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { height: 100%; margin: 0; }
+    body{
+      background: radial-gradient(circle at 30% 20%, #ff5aa5 0%, #ff2e85 35%, #1a0620 100%);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      display:flex; align-items:center; justify-content:center;
+      overflow:hidden;
+    }
+    .wrap{ width:min(980px, 96vw); }
+    .topbar{
+      display:flex; justify-content:space-between; align-items:center;
+      gap:10px; margin: 10px 6px; color:#ffd1e6;
+    }
+    .title{ font-weight:900; letter-spacing:.2px; }
+    .hud{
+      display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+      font-size:12px; opacity:.95;
+    }
+    .pill{
+      display:inline-flex; gap:6px; align-items:center;
+      padding:6px 10px; border-radius:999px;
+      background: rgba(255, 46, 133, .14);
+      border: 1px solid rgba(255, 90, 165, .35);
+      color:#fff;
+    }
+    .combo{
+      text-align:center; margin: 6px 0 8px; font-weight:900;
+      letter-spacing:.4px; color:#fff;
+      text-shadow: 0 0 14px rgba(255, 46, 133, 0.7);
+      min-height: 20px;
+    }
+    canvas{
+      width:100%; height:auto; aspect-ratio: 16/9;
+      background: rgba(17,26,47,0.55);
+      border: 2px solid rgba(255,90,165,0.78);
+      border-radius: 16px;
+      box-shadow: 0 18px 70px rgba(255, 46, 133, 0.22);
+      display:block;
+      touch-action: none; /* mobil kontrol için kritik */
+    }
+    .hint{
+      text-align:center; margin-top:10px; opacity:.78;
+      font-size:12px; color:#ffe0ef;
+    }
+    .smashBtn{
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 10;
+      padding: 14px 14px;
+      border-radius: 14px;
+      background: rgba(255, 46, 133, .28);
+      border: 1px solid rgba(255,255,255,.18);
+      color:#fff;
+      font-weight:900;
+      backdrop-filter: blur(6px);
+    }
+    .smashBtn:active{ transform: scale(0.98); }
+
+    .overlay{
+      position:fixed; inset:0; display:none;
+      align-items:center; justify-content:center;
+      background: rgba(0,0,0,.68);
+      padding: 16px;
+      z-index: 20;
+    }
+    .card{
+      width:min(720px, 94vw);
+      background: rgba(20, 10, 30, .92);
+      border: 1px solid rgba(255, 90, 165, .35);
+      border-radius: 16px;
+      padding: 16px 16px 14px;
+      box-shadow: 0 18px 70px rgba(0,0,0,.55);
+      color:#ffd1e6;
+    }
+    .row{ display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
+    button{
+      cursor:pointer;
+      background: rgba(255, 46, 133, .22);
+      color:#fff;
+      border: 1px solid rgba(255, 90, 165, .45);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-weight:800;
+    }
+    button.secondary{
+      background: rgba(148, 163, 184, .10);
+      border-color: rgba(148, 163, 184, .25);
+    }
+    .grid{
+      display:grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    @media (max-width: 560px){
+      .grid{ grid-template-columns: 1fr; }
+    }
+    .skin{
+      border: 1px solid rgba(255, 90, 165, .28);
+      border-radius: 14px;
+      background: rgba(255, 46, 133, .08);
+      padding: 12px;
+      display:flex;
+      gap: 12px;
+      align-items:center;
+      justify-content:space-between;
+    }
+    .badge{
+      width: 44px; height: 44px; border-radius: 14px;
+      display:flex; align-items:center; justify-content:center;
+      border: 1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.15);
+      flex: 0 0 auto;
+      font-weight: 900;
+    }
+    .meta{ min-width:0; }
+    .meta .name{ font-weight: 900; color:#fff; }
+    .meta .desc{ opacity:.85; font-size:12px; margin-top:2px; }
+    .price{ display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+    .small{ opacity:.85; font-size:12px; }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="title">HeadBall Arcade</div>
+      <div class="hud" id="hud"></div>
+    </div>
+    <div class="combo" id="combo"></div>
+    <canvas id="game" width="960" height="540"></canvas>
+    <div class="hint">
+      Mobil: Parmağınla sürükle • Çift dokun = Smash • SMASH butonu
+      <br>PC: A/D veya ←/→ • Space: Smash • Shop: S • Restart: R • Müzik: M
+      <br><span class="small">Müzik için aynı klasöre <b>music.mp3</b> koy.</span>
+    </div>
+  </div>
+
+  <button class="smashBtn" id="smashBtn">SMASH</button>
+
+  <audio id="bgm" src="music.mp3" loop></audio>
+
+  <div class="overlay" id="over">
+    <div class="card">
+      <h2 style="margin:0 0 6px;">GAME OVER</h2>
+      <p id="overText" style="margin:6px 0;"></p>
+      <div class="row">
+        <button id="restartBtn">Restart (R)</button>
+        <button class="secondary" id="shopBtn2">Shop (S)</button>
+        <button class="secondary" id="musicBtn">Müzik Aç/Kapat (M)</button>
+      </div>
+      <p class="small">Coin haznesi kalıcıdır.</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="shop">
+    <div class="card">
+      <h2 style="margin:0 0 6px;">SHOP</h2>
+      <p class="small">Coin: <b id="bankCoinsText">0</b> • Seçili: <b id="equippedText">Normal</b></p>
+      <div class="grid" id="skinGrid"></div>
+      <div class="row">
+        <button id="closeShopBtn" class="secondary">Kapat</button>
+        <button id="resetProgressBtn" class="secondary">Progress Sıfırla</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ===== DOM =====
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const hudEl = document.getElementById("hud");
+  const comboEl = document.getElementById("combo");
+
+  const over = document.getElementById("over");
+  const overText = document.getElementById("overText");
+  const restartBtn = document.getElementById("restartBtn");
+  const shopBtn2 = document.getElementById("shopBtn2");
+  const musicBtn = document.getElementById("musicBtn");
+
+  const shop = document.getElementById("shop");
+  const skinGrid = document.getElementById("skinGrid");
+  const bankCoinsText = document.getElementById("bankCoinsText");
+  const equippedText = document.getElementById("equippedText");
+  const closeShopBtn = document.getElementById("closeShopBtn");
+  const resetProgressBtn = document.getElementById("resetProgressBtn");
+
+  const smashBtn = document.getElementById("smashBtn");
+  const bgm = document.getElementById("bgm");
+
+  // ===== STORAGE =====
+  const LS_BANK = "hb_bankCoins";
+  const LS_OWNED = "hb_ownedSkins";
+  const LS_EQUIP = "hb_equippedSkin";
+  const LS_HIGH = "hb_high";
+
+  // ===== HELPERS =====
+  const clamp = (v,a,b)=>Math.max(a, Math.min(b,v));
+  const rand = (a,b)=>a+Math.random()*(b-a);
+  const dist2 = (x1,y1,x2,y2)=>{ const dx=x1-x2, dy=y1-y2; return dx*dx+dy*dy; };
+
+  function circleRect(cx, cy, r, rx, ry, rw, rh){
+    const x = clamp(cx, rx, rx+rw);
+    const y = clamp(cy, ry, ry+rh);
+    const dx = cx-x, dy = cy-y;
+    return dx*dx + dy*dy <= r*r;
+  }
+
+  // ===== AUDIO (blob) =====
+  let audioCtx = null;
+  function ensureAudio(){
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(()=>{});
+  }
+  function playBlob(){
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(230, t);
+    osc.frequency.exponentialRampToValueAtTime(120, t + 0.07);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.32, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.13);
+  }
+
+  // ===== MUSIC =====
+  let musicEnabled = true;
+  bgm.volume = 0.25;
+  function tryPlayMusic(){
+    if (!musicEnabled) return;
+    if (!bgm.src) return;
+    if (!bgm.paused) return;
+    bgm.play().catch(()=>{});
+  }
+  function toggleMusic(){
+    musicEnabled = !musicEnabled;
+    if (!musicEnabled) bgm.pause();
+    else tryPlayMusic();
+  }
+
+  // ===== SKINS =====
+  const SKINS = [
+    { id:"normal", name:"Normal", price:0,  icon:"●", desc:"Klasik top.", fx:"normal" },
+    { id:"fire",   name:"Ateşli", price:15, icon:"🔥", desc:"Alev aurası.", fx:"fire" },
+    { id:"ice",    name:"Buzlu",  price:10, icon:"❄️", desc:"Buz parçaları.", fx:"ice" },
+    { id:"neon",   name:"Neon",   price:5,  icon:"✨", desc:"Işık parçaları.", fx:"neon" },
+  ];
+
+  const loadBank = ()=>Number(localStorage.getItem(LS_BANK) || 0);
+  const saveBank = (v)=>localStorage.setItem(LS_BANK, String(Math.max(0, Math.floor(v))));
+  const loadHigh = ()=>Number(localStorage.getItem(LS_HIGH) || 0);
+  const saveHigh = (v)=>localStorage.setItem(LS_HIGH, String(Math.max(0, Math.floor(v))));
+
+  function loadOwned(){
+    try{
+      const raw = localStorage.getItem(LS_OWNED);
+      if (!raw) return new Set(["normal"]);
+      const arr = JSON.parse(raw);
+      return new Set(Array.isArray(arr) ? arr : ["normal"]);
+    } catch { return new Set(["normal"]); }
+  }
+  function saveOwned(set){ localStorage.setItem(LS_OWNED, JSON.stringify([...set])); }
+  const loadEquip = ()=>localStorage.getItem(LS_EQUIP) || "normal";
+  const saveEquip = (id)=>localStorage.setItem(LS_EQUIP, id);
+
+  let bankCoins = loadBank();
+  let owned = loadOwned();
+  let equipped = loadEquip();
+  if (!owned.has("normal")) owned.add("normal");
+  if (!owned.has(equipped)) equipped = "normal";
+
+  // ===== GAME CONSTANTS =====
+  const BALL_MIN_R = 7;
+  const BALL_SHRINK_FACTOR = 0.90;
+
+  const COINS_PER_SPAWN = 3;
+  const COIN_R = 10;
+  const COIN_SPAWN_EVERY = 12;
+  const COIN_LIFETIME = 9;
+
+  const SMASH_UP_V = 1100;    // kontrollü
+  const SMASH_VX_ADD = 180;
+  const SMASH_COOLDOWN = 0.6;
+  const SMASH_RANGE = 85;
+
+  const AURA_RATE_FIRE = 55;
+  const AURA_RATE_ICE  = 42;
+  const AURA_RATE_NEON = 48;
+
+  // ===== GAME STATE =====
+  const state = {
+    running: true,
+    score: 0,
+    combo: 0,
+    high: loadHigh(),
+    level: 1,
+    lastT: performance.now(),
+    keys: new Set()
+  };
+
+  let lastShrinkAtCombo = 0;
+  let smashCd = 0;
+  let auraCarry = 0;
+
+  const base = {
+    gravity: 1650,
+    maxVy: 1850,
+    maxVx: 1150,
+    paddleW: 150,
+    paddleH: 20,
+    paddleYOffset: 60,
+    minUpBounce: 920,
+    bounceFactor: 0.985
+  };
+
+  const paddle = {
+    x: canvas.width/2,
+    y: canvas.height - base.paddleYOffset,
+    w: base.paddleW,
+    h: base.paddleH,
+    speed: 820
+  };
+
+  const ball = {
+    r: 14,
+    x: rand(120, canvas.width-120),
+    y: 140,
+    vx: rand(-260, 260),
+    vy: 0
+  };
+
+  let gravity = base.gravity, maxVy = base.maxVy, maxVx = base.maxVx;
+
+  // coins
+  let coins = [];
+  let coinSpawnTimer = 0;
+  let coinLifeTimer = 0;
+
+  function spawnCoins(){
+    coins = [];
+    for (let i=0;i<COINS_PER_SPAWN;i++){
+      coins.push({ x: rand(50, canvas.width-50), y: rand(90, canvas.height-190), r: COIN_R, alive:true });
+    }
+    coinLifeTimer = 0;
+  }
+
+  function updateCoins(dt){
+    coinSpawnTimer += dt;
+
+    const anyAlive = coins.some(c => c.alive);
+    if (anyAlive){
+      coinLifeTimer += dt;
+      if (coinLifeTimer >= COIN_LIFETIME){
+        coins = [];
+        coinLifeTimer = 0;
+      }
+    }
+
+    if (coinSpawnTimer >= COIN_SPAWN_EVERY){
+      if (!coins.some(c => c.alive)) spawnCoins();
+      coinSpawnTimer = 0;
+    }
+  }
+
+  // particles
+  let particles = [];
+
+  function emitAura(dt){
+    const fx = SKINS.find(s=>s.id===equipped)?.fx || "normal";
+    if (fx === "normal") return;
+
+    const rate = (fx==="fire") ? AURA_RATE_FIRE : (fx==="ice") ? AURA_RATE_ICE : AURA_RATE_NEON;
+
+    auraCarry += rate * dt;
+    const n = Math.floor(auraCarry);
+    auraCarry -= n;
+
+    for (let i=0;i<n;i++){
+      const ang = Math.random()*Math.PI*2;
+      const rr = ball.r * (0.85 + Math.random()*0.35);
+      const x = ball.x + Math.cos(ang)*rr;
+      const y = ball.y + Math.sin(ang)*rr;
+
+      const out = (fx==="fire") ? 120 : (fx==="ice") ? 95 : 140;
+      const jitter = 55;
+
+      particles.push({
+        x, y,
+        vx: Math.cos(ang)*out + (Math.random()-0.5)*jitter + (-ball.vx*0.05),
+        vy: Math.sin(ang)*out + (Math.random()-0.5)*jitter + (-ball.vy*0.05),
+        t: 0,
+        life: (fx==="fire") ? (0.28 + Math.random()*0.18) : (fx==="ice") ? (0.34 + Math.random()*0.20) : (0.30 + Math.random()*0.20),
+        kind: fx,
+        shape: (fx==="ice") ? "square" : (fx==="neon") ? "spark" : "circle",
+        size: (fx==="fire") ? (1.3 + Math.random()*1.8) : (fx==="ice") ? (2.0 + Math.random()*3.0) : (1.2 + Math.random()*2.2),
+        rot: Math.random()*Math.PI*2
+      });
+    }
+  }
+
+  function updateDifficulty(){
+    state.level = 1 + Math.floor(state.score / 10);
+    const k = Math.floor(state.score / 10);
+
+    gravity = base.gravity + k * 80;
+    maxVy   = base.maxVy   + k * 120;
+    maxVx   = base.maxVx   + k * 80;
+
+    paddle.w = Math.max(90, base.paddleW - k * 4);
+    paddle.y = canvas.height - base.paddleYOffset;
+  }
+
+  function resetRun(){
+    state.running = true;
+    state.score = 0;
+    state.combo = 0;
+    state.level = 1;
+
+    lastShrinkAtCombo = 0;
+    smashCd = 0;
+    auraCarry = 0;
+
+    coins = [];
+    coinSpawnTimer = 0;
+    coinLifeTimer = 0;
+
+    particles = [];
+
+    paddle.w = base.paddleW;
+    paddle.x = canvas.width/2;
+
+    ball.r = 14;
+    ball.x = rand(120, canvas.width-120);
+    ball.y = 140;
+    ball.vx = rand(-260, 260);
+    ball.vy = 0;
+
+    updateDifficulty();
+    over.style.display = "none";
+  }
+
+  // ===== CONTROLS (PC) =====
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    state.keys.add(k);
+
+    ensureAudio();
+    tryPlayMusic();
+
+    if (k === "r") resetRun();
+    if (k === "m") toggleMusic();
+    if (k === "s") openShop();
+
+    if (e.code === "Space"){
+      e.preventDefault();
+      doSmash();
+    }
+  });
+  window.addEventListener("keyup", (e) => state.keys.delete(e.key.toLowerCase()));
+
+  // ===== CONTROLS (MOBILE) =====
+  let dragging = false;
+  let lastTapTime = 0;
+
+  function canvasXFromEvent(e){
+    const rect = canvas.getBoundingClientRect();
+    const clientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+    const x = (clientX - rect.left) * (canvas.width / rect.width);
+    return x;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    ensureAudio();
+    tryPlayMusic();
+    paddle.x = clamp(canvasXFromEvent(e), paddle.w/2, canvas.width - paddle.w/2);
+
+    // double tap smash
+    const now = performance.now();
+    if (now - lastTapTime < 320) doSmash();
+    lastTapTime = now;
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    paddle.x = clamp(canvasXFromEvent(e), paddle.w/2, canvas.width - paddle.w/2);
+  });
+
+  window.addEventListener("pointerup", () => dragging = false);
+  window.addEventListener("pointercancel", () => dragging = false);
+
+  smashBtn.addEventListener("click", () => { ensureAudio(); tryPlayMusic(); doSmash(); });
+
+  // ===== UI Buttons =====
+  restartBtn.addEventListener("click", resetRun);
+  shopBtn2.addEventListener("click", openShop);
+  closeShopBtn.addEventListener("click", closeShop);
+  musicBtn.addEventListener("click", () => { ensureAudio(); toggleMusic(); });
+
+  resetProgressBtn.addEventListener("click", () => {
+    saveBank(0);
+    localStorage.setItem(LS_OWNED, JSON.stringify(["normal"]));
+    saveEquip("normal");
+    saveHigh(0);
+
+    bankCoins = 0;
+    owned = new Set(["normal"]);
+    equipped = "normal";
+    state.high = 0;
+
+    renderShop();
+    updateHud();
+  });
+
+  // ===== SHOP =====
+  function renderShop(){
+    bankCoinsText.textContent = String(bankCoins);
+    equippedText.textContent = (SKINS.find(s=>s.id===equipped)?.name || "Normal");
+
+    skinGrid.innerHTML = "";
+    for (const s of SKINS){
+      const isOwned = owned.has(s.id);
+      const isEquipped = (equipped === s.id);
+      const canBuy = (!isOwned && bankCoins >= s.price);
+
+      const el = document.createElement("div");
+      el.className = "skin";
+      el.innerHTML = `
+        <div style="display:flex; gap:12px; align-items:center;">
+          <div class="badge">${s.icon}</div>
+          <div class="meta">
+            <div class="name">${s.name}</div>
+            <div class="desc">${s.desc}</div>
+          </div>
+        </div>
+        <div class="price">
+          <div class="small">${s.price===0 ? "Ücretsiz" : "Fiyat: " + s.price + " coin"}</div>
+        </div>
+      `;
+
+      const btn = document.createElement("button");
+      if (isEquipped){
+        btn.textContent = "Seçili";
+        btn.classList.add("secondary");
+        btn.disabled = true;
+      } else if (isOwned){
+        btn.textContent = "Seç";
+        btn.onclick = () => { equipped = s.id; saveEquip(equipped); renderShop(); updateHud(); };
+      } else {
+        btn.textContent = canBuy ? "Satın Al" : "Yetersiz Coin";
+        btn.disabled = !canBuy;
+        btn.onclick = () => {
+          bankCoins -= s.price;
+          saveBank(bankCoins);
+          owned.add(s.id);
+          saveOwned(owned);
+          equipped = s.id;
+          saveEquip(equipped);
+          renderShop();
+          updateHud();
+        };
+      }
+
+      el.querySelector(".price").appendChild(btn);
+      skinGrid.appendChild(el);
+    }
+  }
+  function openShop(){ renderShop(); shop.style.display = "flex"; }
+  function closeShop(){ shop.style.display = "none"; }
+
+  // ===== SMASH =====
+  function doSmash(){
+    if (!state.running) return;
+    if (shop.style.display === "flex") return;
+    if (smashCd > 0) return;
+
+    const dx = Math.abs(ball.x - paddle.x);
+    const topPaddleY = paddle.y - paddle.h/2;
+    const dy = Math.abs(ball.y - topPaddleY);
+    const closeEnough = (dx <= paddle.w/2 + 20) && (dy <= SMASH_RANGE);
+    if (!closeEnough) return;
+
+    playBlob();
+
+    const dir = clamp((ball.x - paddle.x) / (paddle.w/2), -1, 1);
+    ball.vy = -SMASH_UP_V;
+    ball.vx += dir * SMASH_VX_ADD;
+    ball.vx = clamp(ball.vx, -maxVx, maxVx);
+
+    smashCd = SMASH_COOLDOWN;
+  }
+
+  // ===== UPDATE =====
+  function handleKeys(dt){
+    const left  = state.keys.has("arrowleft") || state.keys.has("a");
+    const right = state.keys.has("arrowright") || state.keys.has("d");
+    if (left) paddle.x -= paddle.speed * dt;
+    if (right) paddle.x += paddle.speed * dt;
+    paddle.x = clamp(paddle.x, paddle.w/2, canvas.width - paddle.w/2);
+  }
+
+  function step(dt){
+    handleKeys(dt);
+    updateCoins(dt);
+    emitAura(dt);
+
+    if (smashCd > 0) smashCd = Math.max(0, smashCd - dt);
+
+    // physics
+    ball.vy += gravity * dt;
+    ball.vy = clamp(ball.vy, -maxVy, maxVy);
+    ball.vx = clamp(ball.vx, -maxVx, maxVx);
+
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    // walls
+    if (ball.x - ball.r < 0) { ball.x = ball.r; ball.vx *= -1; }
+    if (ball.x + ball.r > canvas.width) { ball.x = canvas.width - ball.r; ball.vx *= -1; }
+    if (ball.y - ball.r < 0) { ball.y = ball.r; ball.vy *= -1; }
+
+    // coin collect
+    for (const c of coins){
+      if (!c.alive) continue;
+      if (dist2(ball.x, ball.y, c.x, c.y) <= (ball.r + c.r) * (ball.r + c.r)){
+        c.alive = false;
+        bankCoins += 1;
+        saveBank(bankCoins);
+      }
+    }
+    if (coins.length && coins.every(c=>!c.alive)) coins = [];
+
+    // particles update
+    for (const p of particles){
+      p.t += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      const damp = Math.pow(0.18, dt);
+      p.vx *= damp;
+      p.vy *= damp;
+
+      if (p.kind === "fire") p.vy -= 40 * dt;
+      if (p.kind === "ice")  p.vy += 20 * dt;
+      if (p.kind === "neon") p.rot += 6 * dt;
+    }
+    particles = particles.filter(p => p.t < p.life);
+
+    // paddle collision
+    const rx = paddle.x - paddle.w/2;
+    const ry = paddle.y - paddle.h/2;
+
+    if (ball.vy > 0 && circleRect(ball.x, ball.y, ball.r, rx, ry, paddle.w, paddle.h)){
+      playBlob();
+
+      state.combo += 1;
+
+      if (state.combo % 10 === 0 && state.combo !== lastShrinkAtCombo){
+        ball.r = Math.max(BALL_MIN_R, Math.round(ball.r * BALL_SHRINK_FACTOR));
+        lastShrinkAtCombo = state.combo;
+      }
+
+      const add = 1 + Math.floor((state.combo - 1)/5);
+      state.score += add;
+      updateDifficulty();
+
+      const hit = clamp((ball.x - paddle.x) / (paddle.w/2), -1, 1);
+      ball.vy = -Math.max(base.minUpBounce, Math.abs(ball.vy)) * base.bounceFactor;
+      ball.vx += hit * 480;
+      ball.vx = clamp(ball.vx, -maxVx, maxVx);
+      ball.y = ry - ball.r - 0.5;
+
+      if (state.score > state.high){
+        state.high = state.score;
+        saveHigh(state.high);
+      }
+
+      tryPlayMusic();
+    }
+
+    // game over
+    if (ball.y - ball.r > canvas.height){
+      state.running = false;
+      over.style.display = "flex";
+      overText.textContent = `Skor: ${state.score} • High: ${state.high} • Level: ${state.level} • Combo: ${state.combo} • Coin: ${bankCoins}`;
+    }
+  }
+
+  // ===== DRAW =====
+  function roundRect(x,y,w,h,r){
+    const rr = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+rr, y);
+    ctx.arcTo(x+w, y, x+w, y+h, rr);
+    ctx.arcTo(x+w, y+h, x, y+h, rr);
+    ctx.arcTo(x, y+h, x, y, rr);
+    ctx.arcTo(x, y, x+w, y, rr);
+    ctx.closePath();
+  }
+
+  function drawCoin(x, y, r){
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fillStyle = "#ffd34d"; ctx.fill();
+    ctx.beginPath(); ctx.arc(x,y,r*0.72,0,Math.PI*2);
+    ctx.fillStyle = "#ffb800"; ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBall(){
+    const skin = SKINS.find(s=>s.id===equipped) || SKINS[0];
+
+    ctx.save();
+    if (skin.fx === "fire"){ ctx.shadowColor="rgba(255,120,40,.85)"; ctx.shadowBlur=18; }
+    else if (skin.fx === "ice"){ ctx.shadowColor="rgba(120,220,255,.85)"; ctx.shadowBlur=16; }
+    else if (skin.fx === "neon"){ ctx.shadowColor="rgba(180,120,255,.85)"; ctx.shadowBlur=16; }
+    else { ctx.shadowColor="rgba(255,219,122,.55)"; ctx.shadowBlur=10; }
+
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+    ctx.fillStyle = (skin.fx==="ice") ? "#b9f3ff" : (skin.fx==="neon") ? "#d7b4ff" : "#ffdb7a";
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.9;
+
+    if (skin.fx==="fire"){
+      ctx.fillStyle = "rgba(255,60,30,.95)";
+      ctx.beginPath();
+      ctx.moveTo(ball.x, ball.y - ball.r*0.55);
+      ctx.lineTo(ball.x - ball.r*0.5, ball.y + ball.r*0.45);
+      ctx.lineTo(ball.x + ball.r*0.5, ball.y + ball.r*0.45);
+      ctx.closePath(); ctx.fill();
+    } else if (skin.fx==="ice"){
+      ctx.fillStyle = "rgba(80,180,255,.92)";
+      ctx.fillRect(ball.x - ball.r*0.45, ball.y - ball.r*0.45, ball.r*0.9, ball.r*0.9);
+    } else if (skin.fx==="neon"){
+      ctx.strokeStyle = "rgba(200,120,255,.95)";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(ball.x - ball.r*0.6, ball.y);
+      ctx.lineTo(ball.x + ball.r*0.6, ball.y);
+      ctx.moveTo(ball.x, ball.y - ball.r*0.6);
+      ctx.lineTo(ball.x, ball.y + ball.r*0.6);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawParticles(){
+    for (const p of particles){
+      const a = 1 - (p.t / p.life);
+      ctx.globalAlpha = Math.max(0, a);
+
+      if (p.kind === "fire") ctx.fillStyle = "rgba(255, 120, 40, 0.95)";
+      else if (p.kind === "ice") ctx.fillStyle = "rgba(120, 220, 255, 0.95)";
+      else ctx.fillStyle = "rgba(180, 120, 255, 0.95)";
+
+      const s = p.size || 2.2;
+
+      if (p.shape === "square"){
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot||0);
+        ctx.fillRect(-s, -s, s*2, s*2);
+        ctx.restore();
+      } else if (p.shape === "spark"){
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot||0);
+        ctx.strokeStyle = "rgba(200, 120, 255, 0.95)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-s*1.8, 0); ctx.lineTo(s*1.8, 0); ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, Math.PI*2); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function updateHud(){
+    const nextIn = Math.max(0, COIN_SPAWN_EVERY - coinSpawnTimer);
+    const alive = coins.length > 0;
+    const despawnIn = alive ? Math.max(0, COIN_LIFETIME - coinLifeTimer) : 0;
+
+    hudEl.innerHTML = `
+      <span class="pill">Skor: <b>${state.score}</b></span>
+      <span class="pill">Combo: <b>${state.combo}</b></span>
+      <span class="pill">High: <b>${state.high}</b></span>
+      <span class="pill">Coin: <b>${bankCoins}</b></span>
+      <span class="pill">Skin: <b>${SKINS.find(s=>s.id===equipped)?.name || "Normal"}</b></span>
+      <span class="pill">Coin Spawn: <b>${alive ? "AKTİF" : "YOK"}</b> • Next: <b>${nextIn.toFixed(0)}s</b>${alive ? ` • Gitme: <b>${despawnIn.toFixed(0)}s</b>` : ""}</span>
+      <span class="pill">Smash: <b>${smashCd>0 ? smashCd.toFixed(1)+"s" : "Hazır"}</b></span>
+    `;
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // subtle grid
+    ctx.globalAlpha = 0.08;
+    for (let x=0;x<canvas.width;x+=42){
+      ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.strokeStyle="#fff"; ctx.stroke();
+    }
+    for (let y=0;y<canvas.height;y+=42){
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.strokeStyle="#fff"; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // coins
+    for (const c of coins) if (c.alive) drawCoin(c.x, c.y, c.r);
+
+    // particles
+    drawParticles();
+
+    // paddle
+    ctx.fillStyle = "#ffe0ef";
+    roundRect(paddle.x - paddle.w/2, paddle.y - paddle.h/2, paddle.w, paddle.h, 10);
+    ctx.fill();
+
+    // ball
+    drawBall();
+
+    comboEl.textContent = (state.combo >= 2 && state.running) ? `COMBO x${state.combo}` : "";
+    updateHud();
+  }
+
+  // ===== LOOP =====
+  function loop(now){
+    const dt = Math.min((now - state.lastT)/1000, 0.033);
+    state.lastT = now;
+
+    const shopOpen = (shop.style.display === "flex");
+    if (state.running && !shopOpen) step(dt);
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // ===== START =====
+  updateDifficulty();
+  renderShop();
+  updateHud();
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
+
+
